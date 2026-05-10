@@ -36,7 +36,7 @@ final class Payments
      * Creates a new payment session.
      *
      * @param array{amount: string, currency: string, description: string} $options
-     * @return array{id: string, slug: string, checkoutUrl: string, fee: string, net: string}
+     * @return array{id: string, slug: string, checkoutUrl: string}
      */
     public function create(array $options): array
     {
@@ -70,16 +70,6 @@ final class Payments
         $response = $this->http->get(self::BASE_PATH . "/{$id}/status");
 
         return Transformer::toPaymentStatus($response);
-    }
-
-    /**
-     * Retrieves the current fee rate for payments.
-     */
-    public function getFeeRate(): float
-    {
-        $response = $this->http->get(self::BASE_PATH . '/fee');
-
-        return (float) $response['percentFee'];
     }
 
     /**

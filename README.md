@@ -75,9 +75,9 @@ $payment = $hivepay->payments->create([
 
 echo $payment['id'];          // Payment ID
 echo $payment['checkoutUrl']; // URL to redirect customer
-echo $payment['fee'];         // Fee amount
-echo $payment['net'];         // Net amount you receive
 ```
+
+The full payment amount is transferred to your Hive account at settlement. HivePay does not deduct anything from individual transactions — fees are billed separately as a single monthly invoice (see [Billing](#billing)).
 
 #### Get Payment Details
 
@@ -135,13 +135,6 @@ foreach ($hivepay->payments->iterate() as $payment) {
 foreach ($hivepay->payments->iterate(['pageSize' => 50]) as $payment) {
     processPayment($payment);
 }
-```
-
-#### Get Current Fee Rate
-
-```php
-$feePercent = $hivepay->payments->getFeeRate();
-echo "Current fee: {$feePercent}%"; // e.g., "1.5%"
 ```
 
 ### Merchants
@@ -251,6 +244,31 @@ if ($result['success']) {
 }
 ```
 
+### Billing
+
+HivePay charges merchants on a monthly cycle. Volume processed in a calendar month is billed as a single invoice using the configured fee tiers.
+
+#### Get Your Billing Summary
+
+```php
+$summary = $hivepay->billing->getMine();
+
+// Running totals for the current month
+echo $summary['currentMonth']['totalVolumeCents'];      // e.g. 12500 ($125)
+echo $summary['currentMonth']['transactionCount'];      // e.g. 42
+echo $summary['currentMonth']['projectedInvoiceCents']; // estimated month-end fee
+
+// Outstanding invoices include a hosted URL the merchant can pay at
+foreach ($summary['outstandingInvoices'] as $invoice) {
+    echo $invoice['invoiceAmountCents'];   // amount in USD cents
+    echo $invoice['status'];               // 'invoiced' | 'overdue'
+    echo $invoice['invoicePaymentUrl'];    // open or share to pay
+}
+
+// Paid invoice history
+echo $summary['totalPaidCents'];
+```
+
 ### Admin Operations
 
 Admin endpoints require an API key with admin privileges.
@@ -286,6 +304,68 @@ foreach ($hivepay->admin->iterateMerchants(['query' => 'store', 'pageSize' => 50
 ```php
 $hivepay->admin->setActive('merchant_id', true);  // Activate
 $hivepay->admin->setActive('merchant_id', false); // Deactivate
+```
+
+#### Billing Overview
+
+```php
+$overview = $hivepay->billing->getOverview();
+
+echo $overview['totals']['merchantsCount'];          // total billable merchants
+echo $overview['totals']['merchantsBehindCount'];    // merchants with overdue or 2+ unpaid invoices
+echo $overview['totals']['totalOutstandingCents'];   // sum of unpaid invoices
+echo $overview['totals']['currentMonthVolumeCents']; // running volume across all merchants
+
+foreach ($overview['merchants'] as $row) {
+    if ($row['isBehind']) {
+        echo "{$row['merchantName']} owes " . ($row['outstandingAmountCents'] / 100) . " USD\n";
+        echo "  oldest unpaid: {$row['oldestUnpaidPeriodStart']}\n";
+    }
+}
+```
+
+#### Inspect a Single Merchant's Billing
+
+```php
+$detail = $hivepay->billing->getMerchantSummary('merchant_id');
+// Same shape as billing->getMine(), but for any merchant.
+```
+
+#### List Billing Periods
+
+```php
+// All overdue invoices across the platform
+$overdue = $hivepay->billing->listPeriods(['status' => 'overdue']);
+foreach ($overdue['data'] as $period) {
+    echo $period['merchantName'] . ' ' . $period['invoiceAmountCents'] . ' ' . $period['invoicePaymentUrl'] . "\n";
+}
+
+// Iterate
+foreach ($hivepay->billing->iteratePeriods(['status' => 'invoiced']) as $period) {
+    echo $period['merchantName'] . ' ' . $period['invoicePaymentUrl'] . "\n";
+}
+```
+
+#### Generate Invoices for a Month
+
+Idempotent — runs that pick up a period that already has an invoice are skipped.
+
+```php
+$result = $hivepay->billing->generateInvoices(['month' => 4, 'year' => 2026]);
+echo "Generated {$result['invoicesGenerated']} invoices, total " . ($result['totalBilledCents'] / 100) . " USD\n";
+```
+
+#### Manage Fee Tiers
+
+```php
+// Read
+$tiers = $hivepay->billing->getTiers();
+
+// Replace (must be contiguous, starting at 0; only the last tier may be open-ended)
+$hivepay->billing->setTiers([
+    ['minVolumeCents' => 0,      'maxVolumeCents' => 99999, 'percentFee' => 2.0],
+    ['minVolumeCents' => 100000, 'maxVolumeCents' => null,  'percentFee' => 1.5],
+]);
 ```
 
 ## Error Handling
@@ -398,23 +478,15 @@ $response = curl_exec($ch);
 curl_close($ch);
 ```
 
-## Fee Calculation
+## Amount Formatting
+
+HivePay charges merchants on a monthly billing cycle (see [Billing](#billing)) — nothing is deducted from individual payments. The full payment amount is transferred to the merchant's Hive account at settlement, so all you typically need is a helper to format raw satoshi values.
 
 ```php
 use HivePay\Fee;
 
-// From satoshis (string for precision)
-$split = Fee::getSplitAmount('10500', 1.5);
-echo $split['feeAmount'];  // "157"
-echo $split['netAmount'];  // "10343"
-
-// From formatted amount
-$split = Fee::getSplitAmountFromFormatted(10.5, 1.5);
-echo $split['fee'];  // "0.157"
-echo $split['net'];  // "10.343"
-
-// Format satoshis to readable string
 echo Fee::formatSatoshis('10500'); // "10.500"
+echo Fee::formatSatoshis('150');   // "0.150"
 ```
 
 ## Requirements

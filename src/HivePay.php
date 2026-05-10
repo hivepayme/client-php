@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace HivePay;
 
 use HivePay\Resources\Admin;
+use HivePay\Resources\Billing;
 use HivePay\Resources\Merchants;
 use HivePay\Resources\Payments;
 
@@ -34,6 +35,7 @@ final class HivePay
     public readonly Payments $payments;
     public readonly Merchants $merchants;
     public readonly Admin $admin;
+    public readonly Billing $billing;
 
     private readonly HttpClient $http;
     private readonly ?string $apiKey;
@@ -62,6 +64,7 @@ final class HivePay
         $this->payments = new Payments($this->http);
         $this->merchants = new Merchants($this->http);
         $this->admin = new Admin($this->http);
+        $this->billing = new Billing($this->http);
     }
 
     /**

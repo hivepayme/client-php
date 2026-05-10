@@ -80,7 +80,7 @@ final class Transformer
     /**
      * Transforms API create payment response to client CreatedPayment type.
      *
-     * @return array{id: string, slug: string, checkoutUrl: string, fee: string, net: string}
+     * @return array{id: string, slug: string, checkoutUrl: string}
      */
     public static function toCreatedPayment(array $api): array
     {
@@ -88,8 +88,6 @@ final class Transformer
             'id' => $api['id'],
             'slug' => $api['slug'],
             'checkoutUrl' => $api['redirectUrl'],
-            'fee' => $api['fee'],
-            'net' => $api['net'],
         ];
     }
 
@@ -182,5 +180,77 @@ final class Transformer
     public static function isTerminalStatus(string $status): bool
     {
         return in_array($status, self::TERMINAL_STATUSES, true);
+    }
+
+    /**
+     * Transforms an API billing period.
+     *
+     * @return array{
+     *     id: string,
+     *     periodStart: \DateTimeImmutable,
+     *     periodEnd: \DateTimeImmutable,
+     *     totalVolumeCents: int,
+     *     transactionCount: int,
+     *     invoiceAmountCents: int,
+     *     status: string,
+     *     invoiceSessionId: ?string,
+     *     invoiceSlug: ?string,
+     *     invoicePaymentUrl: ?string,
+     *     createdAt: \DateTimeImmutable,
+     *     updatedAt: \DateTimeImmutable,
+     * }
+     */
+    public static function toBillingPeriod(array $api): array
+    {
+        return [
+            'id' => $api['id'],
+            'periodStart' => new \DateTimeImmutable($api['periodStart']),
+            'periodEnd' => new \DateTimeImmutable($api['periodEnd']),
+            'totalVolumeCents' => $api['totalVolumeCents'],
+            'transactionCount' => $api['transactionCount'],
+            'invoiceAmountCents' => $api['invoiceAmountCents'],
+            'status' => $api['status'],
+            'invoiceSessionId' => $api['invoiceSessionId'] ?? null,
+            'invoiceSlug' => $api['invoiceSlug'] ?? null,
+            'invoicePaymentUrl' => $api['invoicePaymentUrl'] ?? null,
+            'createdAt' => new \DateTimeImmutable($api['createdAt']),
+            'updatedAt' => new \DateTimeImmutable($api['updatedAt']),
+        ];
+    }
+
+    /**
+     * Transforms an admin API billing period (includes merchant fields).
+     */
+    public static function toAdminBillingPeriod(array $api): array
+    {
+        return [
+            ...self::toBillingPeriod($api),
+            'merchantId' => $api['merchantId'],
+            'merchantName' => $api['merchantName'] ?? null,
+            'merchantHiveAccountName' => $api['merchantHiveAccountName'] ?? null,
+            'merchantIconUrl' => $api['merchantIconUrl'] ?? null,
+        ];
+    }
+
+    /**
+     * Transforms an API merchant billing summary.
+     */
+    public static function toMerchantBillingSummary(array $api): array
+    {
+        return [
+            'merchantId' => $api['merchantId'],
+            'merchantName' => $api['merchantName'],
+            'currentMonth' => [
+                'periodStart' => new \DateTimeImmutable($api['currentMonth']['periodStart']),
+                'periodEnd' => new \DateTimeImmutable($api['currentMonth']['periodEnd']),
+                'totalVolumeCents' => $api['currentMonth']['totalVolumeCents'],
+                'transactionCount' => $api['currentMonth']['transactionCount'],
+                'projectedInvoiceCents' => $api['currentMonth']['projectedInvoiceCents'],
+            ],
+            'outstandingInvoices' => array_map(self::toBillingPeriod(...), $api['outstandingInvoices']),
+            'paidInvoices' => array_map(self::toBillingPeriod(...), $api['paidInvoices']),
+            'outstandingAmountCents' => $api['outstandingAmountCents'],
+            'totalPaidCents' => $api['totalPaidCents'],
+        ];
     }
 }
